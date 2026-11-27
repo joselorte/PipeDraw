@@ -244,25 +244,61 @@ class SeriesPage(QtWidgets.QWidget):
             p.phase_dev = {}
             if not self._custom_selection:
                 p.include = p.same
-        ready = self._template_ready()
+        self._show_template_state()
+        self._fill_table()
+
+    def _show_template_state(self):
+        missing = self._template_missing()
+        ready = missing is None
         self.template_state.setText("✓ Ready" if ready else "Not set up yet")
         self.template_state.setStyleSheet(
             f"color: {theme.PIVOT_TEXT if ready else theme.WARN}; font-size: 12px;")
-        self.template_state.setToolTip("" if ready else "Convert, process and phase the "
-                                       "template first; its fid.com and nmrproc.com are the "
-                                       "recipe for the series.")
-        self.run_btn.setEnabled(ready)
-        self._fill_table()
+        self.template_state.setToolTip("" if ready else
+                                       f"{missing}. Convert, process and phase the template "
+                                       "first; its fid.com and nmrproc.com are the recipe "
+                                       "for the series.")
+        if not self.busy:
+            self.run_btn.setEnabled(ready)
+
+    def _template_missing(self):
+        """What the template still lacks (None when it is ready)."""
+        t = self.template
+        if not t:
+            return "No template chosen"
+        if not os.path.isfile(os.path.join(t, "fid.com")):
+            return f"No fid.com in {os.path.basename(t)}"
+        proc = os.path.join(t, "nmrproc.com")
+        if not os.path.isfile(proc):
+            return f"No nmrproc.com in {os.path.basename(t)}"
+        out = series.output_path(t, open(proc).read())
+        if not _exists(out):
+            return (f"nmrproc.com's output ({os.path.relpath(out, t) if out else '?'}) "
+                    "hasn't been made yet: run the script")
+        return None
 
     def _template_ready(self):
         """The template has fid.com, nmrproc.com and the spectrum they make."""
-        t = self.template
-        if not t:
-            return False
-        proc = os.path.join(t, "nmrproc.com")
-        if not (os.path.isfile(os.path.join(t, "fid.com")) and os.path.isfile(proc)):
-            return False
-        return _exists(series.output_path(t, open(proc).read()))
+        return self._template_missing() is None
+
+    def showEvent(self, ev):
+        # The template is usually set up in other tabs: check again on return.
+        super().showEvent(ev)
+        self.recheck()
+
+    def recheck(self):
+        """Pick up work done elsewhere: the template's state and processed points."""
+        if self.busy or not self.points:
+            return
+        for p in self.points:
+            if p.spectrum or p.status != "idle":
+                continue
+            proc = os.path.join(p.folder, "nmrproc.com")
+            if os.path.isfile(proc):
+                out = series.output_path(p.folder, open(proc).read())
+                if _exists(out):
+                    p.spectrum, p.status = out, "done"
+        self._show_template_state()
+        self._refresh()
 
     def _open_template(self):
         if self.template:
