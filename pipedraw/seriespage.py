@@ -30,6 +30,9 @@ class SeriesPage(QtWidgets.QWidget):
     open_template = QtCore.Signal(str)          # experiment folder
     view_point = QtCore.Signal(str)             # spectrum path
     overlay_requested = QtCore.Signal(list)     # [(path, label, colour)]
+    # A run of the series finished: the template folder, and the points it
+    # processed as [(name, spectrum path, titrant)] (for programs embedding PipeDraw).
+    series_processed = QtCore.Signal(str, list)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -498,6 +501,7 @@ class SeriesPage(QtWidgets.QWidget):
         for p in points:
             p.status, p.log, p.phase_dev = "queued", "", {}
         kinds = self.export_kinds()
+        self._run_points = points
         self._start(points, lambda p: self._process_point(p, t, edits, proc, water, kinds))
 
     def export_kinds(self):
@@ -626,6 +630,12 @@ class SeriesPage(QtWidgets.QWidget):
             self._log(f"Finished: {ok} processed" + (f", {exported} exported" if exported else "")
                       + (f", {failed} failed" if failed else "")
                       + (f", {bad} not exported (see their status)" if bad else ""))
+            ran, self._run_points = getattr(self, "_run_points", None), None
+            if ran:
+                done = [(p.name, p.spectrum, p.value) for p in ran
+                        if p.spectrum and p.status in PROCESSED]
+                if done:
+                    self.series_processed.emit(self.template or "", done)
             if exported:
                 kinds = self.export_kinds() or tuple(series.EXPORT_FOLDERS)
                 self._log("Exported files are in " + " and ".join(

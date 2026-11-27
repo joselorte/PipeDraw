@@ -91,6 +91,10 @@ def _blank_axis(axis):
 
 
 class MainWindow(QtWidgets.QMainWindow):
+    # A script run made a spectrum: its path and the script's (for programs
+    # embedding PipeDraw, which keep a record of processing).
+    spectrum_processed = QtCore.Signal(str, str)
+
     def __init__(self, path=None):
         super().__init__()
         self.setWindowTitle("PipeDraw")
@@ -1249,6 +1253,8 @@ class MainWindow(QtWidgets.QMainWindow):
         out_exists = out_path is not None and (
             volume.first_plane(out_path) is not None if "%" in out_path else os.path.exists(out_path))
         src_path = os.path.normpath(os.path.abspath(self.source.path)) if self.source else None
+        if out_exists:
+            self.spectrum_processed.emit(out_path, self.script_panel.path)
         if out_exists and out_path != src_path:
             self.open(out_path)               # a new spectrum, e.g. after Process
             if after_process:
