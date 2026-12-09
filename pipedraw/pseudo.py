@@ -366,3 +366,49 @@ def read_values(folder: str) -> dict:
         if name and not name.startswith("#"):
             out[name] = value.strip()
     return out
+
+
+# ---- a processed pseudo-2D as 1D spectra -----------------------------------------
+
+ROWS_FOLDER = "rows"
+
+
+def row_names(labels: list, n: int) -> list:
+    """File names for ``n`` rows: 01_1ms.ft1, 02_10ms.ft1, … (number only when
+    there is no list)."""
+    width = max(2, len(str(n)))
+    out = []
+    for i in range(n):
+        tag = re.sub(r"[^\w.+-]", "", labels[i]) if i < len(labels) else ""
+        out.append(f"{str(i + 1).zfill(width)}{'_' + tag if tag else ''}.ft1")
+    return out
+
+
+def write_rows(spectrum: str) -> list:
+    """Write each row of a processed pseudo-2D as a 1D NMRPipe spectrum in
+    ``rows/`` next to it; returns their paths ([] if it isn't one). Files
+    written before are replaced, so the rows always match the spectrum."""
+    import nmrglue as ng
+    import numpy as np
+    folder = os.path.dirname(os.path.abspath(spectrum))
+    labels = pseudo_2d(folder)
+    if labels is None:
+        return []
+    dic, data = ng.pipe.read(spectrum)
+    if data.ndim != 2 or not dic.get("FDF2FTFLAG") or dic.get("FDF1FTFLAG"):
+        return []          # not 1D spectra along the direct dimension
+    dest = os.path.join(folder, ROWS_FOLDER)
+    os.makedirs(dest, exist_ok=True)
+    for old in os.listdir(dest):
+        if old.endswith(".ft1"):
+            os.remove(os.path.join(dest, old))
+    one = dict(dic)
+    one["FDDIMCOUNT"] = 1.0
+    one["FDSPECNUM"] = 1.0
+    one["FDTRANSPOSED"] = 0.0
+    paths = []
+    for name, row in zip(row_names(labels, data.shape[0]), data):
+        path = os.path.join(dest, name)
+        ng.pipe.write(path, one, np.ascontiguousarray(row, dtype=np.float32), overwrite=True)
+        paths.append(path)
+    return paths

@@ -220,3 +220,12 @@ def test_pseudo_2d_transforms_only_the_direct_dimension(tmp_path):
     subprocess.run(["csh", "nmrproc.com"], cwd=work, check=True, capture_output=True)
     spec = volume.load(str(work / "test.ft1"))
     assert spec.x.is_freq and not spec.y.is_freq and spec.y.size == 4
+    # Each row also as a 1D spectrum, named by its delay.
+    from pipedraw import pseudo
+    import nmrglue as ng
+    paths = pseudo.write_rows(str(work / "test.ft1"))
+    assert [os.path.basename(p) for p in paths] == ["01_1ms.ft1", "02_10ms.ft1",
+                                                    "03_40ms.ft1", "04_120ms.ft1"]
+    dic, row = ng.pipe.read(paths[2])
+    assert row.ndim == 1 and dic["FDDIMCOUNT"] == 1 and np.allclose(row, spec.real[2])
+    assert pseudo.write_rows(str(work / "test.fid")) == []       # not transformed

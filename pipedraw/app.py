@@ -1253,8 +1253,14 @@ class MainWindow(QtWidgets.QMainWindow):
         out_exists = out_path is not None and (
             volume.first_plane(out_path) is not None if "%" in out_path else os.path.exists(out_path))
         src_path = os.path.normpath(os.path.abspath(self.source.path)) if self.source else None
+        rows = []
         if out_exists:
             self.spectrum_processed.emit(out_path, self.script_panel.path)
+            if "%" not in out_path:
+                try:
+                    rows = pseudo.write_rows(out_path)   # a pseudo-2D's rows as 1D files
+                except Exception as exc:  # the 2D is still there; say why the 1Ds aren't
+                    self.flash(f"Could not write the rows as 1D spectra: {exc}", 10000)
         if out_exists and out_path != src_path:
             self.open(out_path)               # a new spectrum, e.g. after Process
             if after_process:
@@ -1265,7 +1271,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.run_title.setText(f"Last run finished · {secs:.1f} s")
         shown = os.path.basename(self.source.path) if self.source else "Output"
         self.run_sub.setText(f"{shown} reloaded at {time.strftime('%H:%M')}")
-        self.flash("Script finished; spectrum reloaded.", 5000)
+        self.flash("Script finished; spectrum reloaded."
+                   + (f" {len(rows)} rows written as 1D spectra in {pseudo.ROWS_FOLDER}/."
+                      if rows else ""), 8000 if rows else 5000)
 
     def _set_run_icon(self, state):
         colors = {"ok": (theme.PIVOT_SOFT, theme.PIVOT, "check"),
