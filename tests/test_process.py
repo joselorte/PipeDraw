@@ -171,3 +171,52 @@ def test_hnca_smile_indirect_phasing(tmp_path):
     corr = lambda a, b: np.corrcoef(a.ravel(), b.ravel())[0, 1]
     assert corr(ours, reference) > 0.9999
     assert corr(ours, unphased) < 0.9
+
+
+def test_homonuclear_dims_match_in_order(tmp_path):
+    """Two 1H dimensions (NOESY, TRACT) pair x with Bruker's direct dimension,
+    not with whichever carrier happens to be a few Hz closer."""
+    (tmp_path / "acqus").write_text("##$TD= 2048\n##$NUC1= <1H>\n##$SFO1= 600.05281843\n"
+                                    "##$SW_h= 9615.38\n")
+    (tmp_path / "acqu2s").write_text("##$TD= 12\n##$NUC1= <1H>\n##$SFO1= 600.05281963\n"
+                                     "##$SW_h= 6009.62\n##$FnMODE= 1\n")
+    (tmp_path / "ser").touch()
+    exp = bruker.load_experiment(str(tmp_path))
+    fs = bruker.parse_fid_com("bruk2pipe -in ./ser \\\n -xN 2048 -yN 12 \\\n"
+                              " -xSW 9615.385 -ySW 6009.615 \\\n -xOBS 600.053 -yOBS 600.053 \\\n"
+                              " -xMODE DQD -yMODE Real -ndim 2 \\\n -out ./test.fid -ov\n")
+    m = bruker.match_dims(exp, fs)
+    assert m["x"] is exp.dims[0] and m["y"] is exp.dims[1]
+    assert bruker.checks(exp, fs) == []
+
+
+@pytest.mark.skipif(not bruker.have_nmrpipe(), reason="needs NMRPipe")
+def test_pseudo_2d_transforms_only_the_direct_dimension(tmp_path):
+    """A TRACT-like pseudo-2D: 1D spectra for a list of delays. The delay axis
+    must not be Fourier transformed."""
+    work = tmp_path / "tract"
+    work.mkdir()
+    shutil.copy(os.path.join(HSQC, "acqus"), work)
+    acqus = bruker.read_jcamp(os.path.join(HSQC, "acqus"))
+    (work / "acqu2s").write_text(f"##$TD= 4\n##$NUC1= <1H>\n##$FnMODE= 1\n"
+                                 f"##$SFO1= {acqus['SFO1']}\n##$SW_h= 1000\n")
+    (work / "pulseprogram").write_text("define list<delay> vd=<$VDLIST>\n"
+                                       + open(os.path.join(HSQC, "pulseprogram")).read())
+    (work / "vdlist").write_text("1m\n10m\n40m\n120m\n")
+    with open(os.path.join(HSQC, "ser"), "rb") as fh:
+        (work / "ser").write_bytes(fh.read(4 * 2048 * 4))
+    (work / "fid.com").write_text(bruker.auto_fid_com(str(work))[0])
+    subprocess.run(["csh", "fid.com"], cwd=work, check=True, capture_output=True)
+
+    exp = bruker.load_experiment(str(work))
+    s = procgen.defaults(str(work / "test.fid"), exp)
+    assert s.pseudo and s.rows == ["1 ms", "10 ms", "40 ms", "120 ms"]
+    assert list(s.dims) == ["x"] and s.out == "test.ft1"
+    cmd = procgen.command(s, "nmrproc.com")
+    assert cmd.startswith("basicFT1.com")
+    subprocess.run(["csh", "-c", cmd], cwd=work, check=True, capture_output=True)
+    text = (work / "nmrproc.com").read_text()
+    assert "TP" not in text.split() and text.count("-fn FT") == 1
+    subprocess.run(["csh", "nmrproc.com"], cwd=work, check=True, capture_output=True)
+    spec = volume.load(str(work / "test.ft1"))
+    assert spec.x.is_freq and not spec.y.is_freq and spec.y.size == 4

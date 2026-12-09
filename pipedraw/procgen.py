@@ -1,11 +1,13 @@
 """Processing settings -> nmrproc.com, written by NMRPipe's basicFT2.com /
-basicFT3.com (with ``-noexec``), so the script is explicit NMRPipe commands."""
+basicFT3.com (with ``-noexec``), so the script is explicit NMRPipe commands.
+A pseudo-2D (1D spectra for a list of delays, e.g. TRACT) goes through
+basicFT1.com: only the direct dimension is transformed, the rows stay rows."""
 import os
 import shlex
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import bruker, script, volume
+from . import bruker, pseudo, script, volume
 
 WINDOWS = {"SP": ("Sine bell", ("off", "end", "pow")),
            "GM": ("Lorentz-to-Gauss", ("g1 (Hz)", "g2 (Hz)", "g3"))}
@@ -41,10 +43,15 @@ class Settings:
     ext_xn: str = "100%"
     baseline: bool = False    # POLY -auto on the direct dimension
     nus_sample: Optional[str] = None   # sampling schedule -> SMILE reconstruction
+    rows: Optional[list] = None        # pseudo-2D: a label per row (may be empty)
 
     @property
     def nus(self) -> bool:
         return self.nus_sample is not None
+
+    @property
+    def pseudo(self) -> bool:
+        return self.rows is not None
 
 
 def work_folder(fid_path: str) -> str:
@@ -68,6 +75,12 @@ def defaults(fid_path: str, exp: Optional[bruker.Experiment] = None) -> Settings
     if x_label.upper().startswith("HN"):
         # basicFT's defaults for amide-detected data.
         s.solvent, s.baseline, s.ext_x1, s.ext_xn = True, True, "3%", "47%"
+    rows = pseudo.pseudo_2d(exp.folder if exp is not None else folder) if ndim == 2 else None
+    if rows is not None:
+        # Only the direct dimension is a frequency: no y processing at all.
+        s.rows = rows
+        del s.dims["y"]
+        s.out = os.path.splitext(rel)[0] + ".ft1"
     nuslist = os.path.join(folder, "nuslist")
     if os.path.isfile(nuslist):
         s.nus_sample = "nuslist"
@@ -104,13 +117,13 @@ def arguments(s: Settings) -> list:
             args += [f"-{d}LP", "fb,ord=8"]
     args += ["-xSOL", "SOL" if s.solvent else "NULL", "-xEXTX1", s.ext_x1, "-xEXTXN", s.ext_xn,
              "-xBASEARG", "POLY,auto" if s.baseline else "NULL"]
-    if s.nus:
+    if s.nus and not s.pseudo:
         args += ["-nus", "-smile", "-sample", s.nus_sample]
     return args
 
 
 def command(s: Settings, script_path: str) -> str:
     """The csh command that writes the script without processing."""
-    prog = "basicFT3.com" if s.ndim == 3 else "basicFT2.com"
+    prog = "basicFT1.com" if s.pseudo else "basicFT3.com" if s.ndim == 3 else "basicFT2.com"
     return " ".join([prog] + [shlex.quote(a) for a in arguments(s)]
                     + ["-noexec", "-script", shlex.quote(script_path)])

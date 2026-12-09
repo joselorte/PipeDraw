@@ -150,3 +150,28 @@ def test_tree_marks_planes_and_lists_split(tmp_path):
     kids = startpage.experiment_contents(d)
     assert [(k.kind, k.name, k.experiments) for k in kids] == [("folder", "split", 3)]
     assert len(startpage.list_folder(pseudo.split_folder(d))) == 3
+
+
+def _pseudo_2d(tmp_path, program="define list<delay> vd=<$VDLIST>\n", fnmode=1, name="tract"):
+    d = tmp_path / name
+    d.mkdir()
+    _write(d / "acqus", "##$TD= 512\n##$DTYPA= 0\n##$NUC1= <1H>\n##$SFO1= 600.05\n")
+    _write(d / "acqu2s", f"##$TD= 3\n##$NUC1= <1H>\n##$FnMODE= {fnmode}\n##$SFO1= 600.05\n")
+    _write(d / "pulseprogram", program)
+    _write(d / "vdlist", "1m\n40m\n120m\n")
+    (d / "ser").write_bytes(bytes(3 * RECORD))
+    return str(d)
+
+
+def test_pseudo_2d_rows_from_the_list(tmp_path):
+    d = _pseudo_2d(tmp_path)
+    assert pseudo.pseudo_2d(d) == ["1 ms", "40 ms", "120 ms"]
+    assert pseudo.layout(d) is None                         # nothing to split
+    node = startpage.experiment_node(d)
+    assert "pseudo-2D · 3 rows" in node.what and node.size.startswith("1D")
+
+
+def test_magnitude_cosy_and_real_2d_are_not_pseudo(tmp_path):
+    assert pseudo.pseudo_2d(_pseudo_2d(tmp_path, program="ze\n", name="cosy")) is None
+    assert pseudo.pseudo_2d(_pseudo_2d(tmp_path, fnmode=6, name="hsqc")) is None
+    assert pseudo.pseudo_2d(_exp(tmp_path)) is None                 # pseudo-3D

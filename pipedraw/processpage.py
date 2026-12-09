@@ -91,7 +91,7 @@ class ProcessPage(QtWidgets.QWidget):
         tab = QtWidgets.QFrame()
         tab.setObjectName("chip")
         tab.setLayout(hbox(label("nmrproc.com", "h3"),
-                           InfoTip("Written by NMRPipe's basicFT2.com / basicFT3.com for these "
+                           InfoTip("Written by NMRPipe's basicFT1.com / basicFT2.com / basicFT3.com for these "
                                    "settings. After processing, edit it in the Script tab; "
                                    "phasing writes its PS values back into it."),
                            spacing=8, margins=(10, 4, 10, 4)))
@@ -142,6 +142,12 @@ class ProcessPage(QtWidgets.QWidget):
             p = label("NUS · SMILE", "pill")
             p.setToolTip("Sampled points listed in nuslist; the spectrum is reconstructed with "
                          "SMILE. Indirect phases are SMILE settings too.")
+            pills.addWidget(p)
+        if s.pseudo:
+            p = label(f"Pseudo-2D · {self.axes['y'].size} rows", "pill")
+            rows = ", ".join(s.rows) if s.rows else "the list in the pulse program"
+            p.setToolTip("1D spectra recorded for " + rows + ". Only the direct dimension "
+                         "is transformed (basicFT1.com); each row stays one spectrum.")
             pills.addWidget(p)
         if os.path.isfile(os.path.join(self.folder, "nmrproc.com")):
             p = label("Phases from nmrproc.com", "pill")

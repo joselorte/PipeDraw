@@ -398,6 +398,13 @@ class ConvertPage(QtWidgets.QWidget):
                             "them on the full grid with nusExpand.tcl and writes a sampling "
                             "mask; processing reconstructs the spectrum (SMILE).")
             chips.addWidget(pill)
+        rows = pseudo.pseudo_2d(e.folder)
+        if rows is not None:
+            pill = label(f"Pseudo-2D · {e.dims[1].td} rows", "pill")
+            pill.setToolTip("1D spectra recorded for "
+                            + (", ".join(rows) if rows else "a list in the pulse program")
+                            + ". Processing transforms only the direct dimension.")
+            chips.addWidget(pill)
         self.exp_chips.updateGeometry()
         lay = pseudo.layout(e.folder)
         self.planes_row.setVisible(lay is not None)

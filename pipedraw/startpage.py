@@ -119,6 +119,9 @@ def experiment_node(path, name=None) -> Node:
             node.planes = lay.planes
             node.what = f"{e.pulprog} · {pseudo.summary(lay)}"
             node.size = "2D · " + " × ".join(theme.nice_label(d.nucleus) for d in e.dims[:2])
+        elif pseudo.pseudo_2d(path) is not None:
+            node.what = f"{e.pulprog} · pseudo-2D · {e.dims[1].td} rows"
+            node.size = f"1D · {theme.nice_label(e.dims[0].nucleus)} × {e.dims[1].td}"
     except Exception:  # damaged parameter files: still listed
         node.what = "Bruker experiment (parameters unreadable)"
     if node.planes:

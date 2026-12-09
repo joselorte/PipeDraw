@@ -323,14 +323,17 @@ class Check:
 
 
 def match_dims(exp: Experiment, fs: FidScript) -> dict:
-    """fid.com dimension name -> Bruker Dim, matched by spectrometer frequency."""
+    """fid.com dimension name -> Bruker Dim, matched by spectrometer frequency.
+    Dimensions on the same nucleus (a NOESY, a pseudo-2D) go in order: x is
+    Bruker's direct dimension, y the next."""
     out = {}
     free = list(range(exp.ndim))
     for d in fs.dim_names:
         obs = _num(fs.dims[d].get("OBS"))
         if obs is None or not free:
             continue
-        best = min(free, key=lambda i: abs(exp.dims[i].sfo1 - obs))
+        # Within 0.1 MHz counts as the same nucleus (carriers differ by kHz).
+        best = min(free, key=lambda i: (round(abs(exp.dims[i].sfo1 - obs), 1), i))
         out[d] = exp.dims[best]
         free.remove(best)
     return out

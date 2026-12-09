@@ -1805,6 +1805,12 @@ class MainWindow(QtWidgets.QMainWindow):
         """PS values for the displayed X (1) or Y (0) axis."""
         return self._total_dim(self.spec.axes[axis].pipe_dim)
 
+    def _phase_axes(self):
+        """Axes with PS values to show: the transformed ones (a pseudo-2D's
+        delay axis has none), or all of them for an FID."""
+        axes = self._source_axes()
+        return [a for a in axes if a.is_freq] or axes
+
     def _rebuild_changes_rows(self):
         grid = self.changes_grid
         clear_layout(grid)
@@ -1817,7 +1823,7 @@ class MainWindow(QtWidgets.QMainWindow):
                                 "(P1 across the full width before EXT).")
             grid.addWidget(head, 0, c, align)
         r = 1
-        for i, ax in enumerate(self._source_axes()):
+        for i, ax in enumerate(self._phase_axes()):
             if i:
                 line = QtWidgets.QFrame()
                 line.setFixedHeight(1)
@@ -1850,7 +1856,7 @@ class MainWindow(QtWidgets.QMainWindow):
         notes = []
         if not has_script:
             notes.append("No script: enter the PS values in use")
-        for ax in self._source_axes():
+        for ax in self._phase_axes():
             d = ax.pipe_dim
             s = self.dim_state[d]
             ps = script.ps_for_dim(text, d) if has_script else None

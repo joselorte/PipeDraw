@@ -97,6 +97,31 @@ def layout(folder: str) -> Optional[Layout]:
                   note=_cpmg_note(folder, program))
 
 
+_LIST = re.compile(r"<\$(VDLIST|VCLIST|VPLIST|VALIST|FQ\dLIST)>", re.I)
+
+
+def pseudo_2d(folder: str) -> Optional[list]:
+    """For a pseudo-2D (1D spectra recorded for a list of delays, loops,
+    powers or frequencies, e.g. TRACT, 1D T1/T2, diffusion): a label per row,
+    or [] if the list can't be read. None for anything else.
+
+    It's one when the second dimension isn't a frequency (FnMODE QF) and the
+    pulse program steps through a list; a magnitude-mode COSY is QF too but
+    uses no list."""
+    if not os.path.isfile(os.path.join(folder, "acqu2s")) or layout(folder) is not None:
+        return None
+    acqu3 = os.path.join(folder, "acqu3s")
+    if os.path.isfile(acqu3) and int(bruker.read_jcamp(acqu3).get("TD", 0)) > 1:
+        return None
+    acqu2 = bruker.read_jcamp(os.path.join(folder, "acqu2s"))
+    if int(acqu2.get("FnMODE", 0)) != 1:
+        return None
+    program = _read(folder, "pulseprogram")
+    if not _LIST.search(program):
+        return None
+    return plane_values(folder, int(acqu2.get("TD", 0)), program)
+
+
 def is_nus(folder: str) -> bool:
     return os.path.isfile(os.path.join(folder, "nuslist"))
 
